@@ -75,6 +75,7 @@ To close the remaining gaps vs Google/ChatGPT Deep Research, in impact order:
 **LATER (scale & breadth):**
 6. More providers (news/academic APIs) + hybrid API+browser retrieval; orchestrator-worker parallelism under
    a metered token budget; multi-tenant auth + RLS.
+   Wikipedia + OpenAlex specialist finders and Student mode are tracked in `STUDENT-RESEARCH-ROADMAP.md`.
 
 **The moat to protect:** don't chase Google's compute/scale — **win on verifiable, auditable trust.** Every
 lever above either deepens trust (1, 5), unlocks richer sources (2, 6), or makes the depth visible (3, 4).

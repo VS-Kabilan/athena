@@ -234,7 +234,6 @@ correctness+SECURITY subagent review: safe to push (SQLi/prompt-injection/SSRF/a
 | B — Grounding Quality | 7–11 | ✅ COMPLETE (Steps 7–11 done) |
 | C — Visibility & Proof | 12–16 | ✅ COMPLETE (Steps 12–16 done; SSE per-run token deferred) |
 | D — Depth & Polish | 17–23 | ✅ COMPLETE (Steps 17–23 done; some P3 sub-items deferred) |
-| D — Depth & Polish | 17–23 | ☐ not started |
 
 **Rule:** advance milestones only with a green full backend `pytest` + frontend `tsc --noEmit` + `vitest run`.
 The "<10%" claim is valid only when the **honest** aggregate (Step 2) is < 0.10 on the eval set (Step 16)

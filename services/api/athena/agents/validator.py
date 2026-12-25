@@ -5,6 +5,7 @@ TIER_A_TLDS = (".gov", ".edu", ".int", ".ac.uk", ".edu.au", ".gov.uk")
 TIER_A_DOMAINS = ("arxiv.org", "nature.com", "science.org", "acm.org", "ieee.org",
                   "springer.com", "sciencedirect.com", "semanticscholar.org", "doi.org",
                   "nih.gov", "who.int", "ncbi.nlm.nih.gov", "jstor.org", "nasa.gov",
+                  "openalex.org",
                   "europa.eu", "oecd.org", "worldbank.org",
                   # peer-review / academic venues
                   "openreview.net", "aclanthology.org", "neurips.cc", "proceedings.mlr.press",

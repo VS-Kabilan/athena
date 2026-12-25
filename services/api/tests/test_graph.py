@@ -263,3 +263,59 @@ async def test_failure_emits_failed_event_and_does_not_raise():
     msg = next(e for e in events if e["type"] == "failed")["data"]["message"]
     assert "invalid api key" in msg.lower()
     assert report == ""
+
+
+@pytest.mark.asyncio
+async def test_specialist_seeding_keeps_wikipedia_when_github_fails():
+    """A GitHub error must not discard a Wikipedia hit from the same seed pass."""
+    events = []
+    async def fake_publish(run_id, ev): events.append(ev)
+    wiki = {"url": "https://en.wikipedia.org/wiki/Industrial_Revolution",
+            "title": "Industrial Revolution (Wikipedia)", "snippet": "transition",
+            "content": "The Industrial Revolution was the transition to new manufacturing.",
+            "source_type": "wiki"}
+    def set_rel(t, hits):
+        for h in hits:
+            h.relevance = 0.9
+        return hits
+    all_hits: dict = {}
+    with patch("athena.agents.graph.bus.publish", side_effect=fake_publish), \
+         patch("athena.agents.graph.arxiv_search", AsyncMock(return_value=[])), \
+         patch("athena.agents.graph.github_search", AsyncMock(side_effect=RuntimeError("403"))), \
+         patch("athena.agents.graph.wikipedia_search", AsyncMock(return_value=[wiki])), \
+         patch("athena.agents.graph.openalex_search", AsyncMock(return_value=[])), \
+         patch("athena.agents.graph.filter_by_relevance", side_effect=set_rel):
+        await _seed_specialists("r", "industrial revolution", all_hits)
+    assert len(all_hits) == 1
+    assert any("wikipedia.org" in k for k in all_hits)
+
+
+@pytest.mark.asyncio
+async def test_student_mode_caps_rounds_at_two():
+    events = []
+    async def fake_publish(run_id, ev): events.append(ev)
+    hits = [SearchHit("https://a.com", "A", "s", 0, "ddg")]
+    with patch("athena.agents.graph.bus.publish", side_effect=fake_publish), \
+         patch("athena.agents.graph.bus.is_cancelled", return_value=False), \
+         patch("athena.agents.graph.arxiv_search", AsyncMock(return_value=[])), \
+         patch("athena.agents.graph.github_search", AsyncMock(return_value=[])), \
+         patch("athena.agents.graph.filter_by_relevance", side_effect=lambda topic, hits: hits), \
+         patch("athena.agents.graph.decompose", AsyncMock(return_value=["q1"])), \
+         patch("athena.agents.graph.extract_entities", AsyncMock(return_value=[])), \
+         patch("athena.agents.graph.refine", AsyncMock(return_value=["q2"])), \
+         patch("athena.agents.graph.multi_search", AsyncMock(return_value=hits)), \
+         patch("athena.agents.graph.persist_sources", AsyncMock()), \
+         patch("athena.agents.graph.recall", AsyncMock(return_value=[])), \
+         patch("athena.agents.graph.remember", AsyncMock()), \
+         patch("athena.agents.graph.select_sources", side_effect=lambda all_hits, n=20, entities=None: list(all_hits.values())), \
+         patch("athena.agents.graph.fetch_many", AsyncMock(return_value={"https://a.com": "content"})), \
+         patch("athena.agents.graph.assemble_content", side_effect=lambda sel, docs: {"https://a.com": "content"}), \
+         patch("athena.agents.graph.build_evidence", return_value=[{"url": "https://a.com", "text": "content", "score": 0.9}]), \
+         patch("athena.agents.graph.synthesize_sections", AsyncMock(return_value=("# Report", ["https://a.com"], {"https://a.com": "content"}))), \
+         patch("athena.agents.graph.factcheck", return_value={"risk": 0.0, "total": 1, "unsupported": 0, "flagged": []}), \
+         patch("athena.agents.graph.persist_report", AsyncMock()):
+        await run_research("run-student", "topic", rounds=5,
+                           llm={"provider": "groq", "model": "m", "api_key": "k"},
+                           providers=[], mode="broadcast", student=True)
+    starts = [e for e in events if e["type"] == "round_start"]
+    assert starts and max(e["data"].get("round", 0) for e in starts) <= 2

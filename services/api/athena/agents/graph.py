@@ -5,7 +5,7 @@ from ..search.base import SearchHit
 from ..search.registry import multi_search
 from ..search.merge import rrf_merge
 from ..search.relevance import filter_by_relevance, content_relevance
-from ..search.specialist import arxiv_search, github_search
+from ..search.specialist import arxiv_search, github_search, wikipedia_search, openalex_search
 from ..fetch import fetch_many
 from ..rag import build_evidence, select_span
 from .select import select_sources, assemble_content, dedup_near, recency_query
@@ -100,9 +100,12 @@ async def run_research(run_id: str, topic: str, rounds: int, llm: dict,
                        providers: list, mode: str, deep: bool = False,
                        llm_fast: dict | None = None, report_type: str = "standard",
                        verifier: dict | None = None, patient: bool = False,
-                       plan: list[str] | None = None) -> str:
+                       plan: list[str] | None = None, student: bool = False) -> str:
     from .. import runner
     rounds = max(1, min(int(rounds or 1), 5))   # budget cap: never more than 5 rounds
+    if student:
+        rounds = min(rounds, 2)                # student / low-cost: keep free-tier keys inside daily limits
+        verifier = None                        # skip the optional second-model pass (extra tokens)
     time_budget = 2700 if patient else 900      # patient mode lets slow reasoning models finish (~45 min)
     sem = runner.semaphore()
     if sem.locked():                            # at the concurrency cap -> tell the client it's queued
@@ -157,12 +160,14 @@ async def run_research(run_id: str, topic: str, rounds: int, llm: dict,
 
 
 async def _seed_specialists(run_id: str, topic: str, all_hits: dict):
-    # run both specialist sources in parallel and isolate their failures: a GitHub rate-limit
-    # must NOT discard already-fetched arXiv papers (and vice versa).
-    ax, gh = await asyncio.gather(arxiv_search(topic, k=5), github_search(topic, k=4),
-                                  return_exceptions=True)
+    # run specialist sources in parallel and isolate their failures: a GitHub rate-limit
+    # must NOT discard already-fetched arXiv / Wikipedia / OpenAlex hits (and vice versa).
+    ax, gh, wiki, oa = await asyncio.gather(
+        arxiv_search(topic, k=5), github_search(topic, k=4),
+        wikipedia_search(topic, k=3), openalex_search(topic, k=5),
+        return_exceptions=True)
     specials = []
-    for name, res in (("arxiv", ax), ("github", gh)):
+    for name, res in (("arxiv", ax), ("github", gh), ("wikipedia", wiki), ("openalex", oa)):
         if isinstance(res, Exception):
             log.warning("specialist %s seeding failed: %s", name, res)
         elif res:
@@ -306,7 +311,7 @@ async def _run_research_inner(run_id: str, topic: str, rounds: int, llm: dict,
     facets = [q for q in (plan or []) if q and q.strip()] or await decompose(topic, n=4, llm=fast)
     search_set = list(facets)   # round 1 researches every facet; later rounds drill the under-covered ones
 
-    # seed real, extractable specialist sources (arXiv abstracts + GitHub READMEs)
+    # seed real, extractable specialist sources (arXiv, GitHub, Wikipedia, OpenAlex)
     await _seed_specialists(run_id, topic, all_hits)
     entities = await extract_entities(topic, fast)
 

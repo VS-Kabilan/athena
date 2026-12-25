@@ -114,6 +114,10 @@ cd apps/web && pnpm install && pnpm dev   # frontend (:3000)
 Open **http://localhost:3000**, add a model key (Groq / Gemini / OpenRouter / DeepSeek) on the **API Keys** page, and
 ask ATHENA anything. To drive it from the **ADK agent**, see `research-concierge/README.md`.
 
+**Student / low-cost path.** Keep **Student mode** on (2 rounds, no second-model verifier). Use a free
+Gemini Flash, Groq, or OpenRouter key. Search can stay on DuckDuckGo. ATHENA also seeds Wikipedia,
+OpenAlex, arXiv, and GitHub with no extra search key. The checklist is in `docs/STUDENT-RESEARCH-ROADMAP.md`.
+
 **Backend dev** (hot-reload + tests):
 ```bash
 docker compose up -d postgres valkey searxng ollama

@@ -96,3 +96,22 @@ test("failed run shows a Start again button", async () => {
   await waitFor(() => expect(screen.getByText("Start again")).toBeInTheDocument());
   expect(screen.queryByText(/^Retry$/)).not.toBeInTheDocument();
 });
+
+test("student mode is on by default and is sent with the start request", async () => {
+  startResearch.mockResolvedValue({ run_id: "r4" });
+  render(<Home />);
+  expect((screen.getByLabelText("student mode") as HTMLInputElement).checked).toBe(true);
+  fireEvent.change(screen.getByLabelText(/topic/i), { target: { value: "How do mRNA vaccines work?" } });
+  fireEvent.click(screen.getAllByLabelText("model-picker")[0]);
+  await waitFor(() => expect(screen.getByLabelText("start")).not.toBeDisabled());
+  fireEvent.click(screen.getByLabelText("start"));
+  await waitFor(() => expect(startResearch).toHaveBeenCalled());
+  expect(startResearch.mock.calls[0][0].student).toBe(true);
+  expect(startResearch.mock.calls[0][0].rounds).toBeLessThanOrEqual(2);
+});
+
+test("sample subject chips fill the topic box", async () => {
+  render(<Home />);
+  fireEvent.click(screen.getByRole("button", { name: /Industrial Revolution/i }));
+  expect((screen.getByLabelText(/topic/i) as HTMLTextAreaElement).value).toMatch(/Industrial Revolution/);
+});

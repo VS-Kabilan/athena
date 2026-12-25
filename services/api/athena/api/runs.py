@@ -31,6 +31,7 @@ class ResearchReq(BaseModel):
     verifier: LLMSpec | None = None   # optional 2nd model that checks/corrects cited claims
     patient: bool = False             # allow slow runs up to ~45 min instead of the 15-min cap
     plan: list[str] | None = None     # user-edited sub-questions; seeds round 1 instead of auto-decompose
+    student: bool = False             # low-cost student mode: cap at 2 rounds, skip the verifier pass
 
 class PlanReq(BaseModel):
     topic: str; llm: LLMSpec; llm_fast: LLMSpec | None = None
@@ -104,13 +105,15 @@ async def start_research(req: ResearchReq):
                 k = None
             if k:
                 req.search.keys[name] = k
-    run_id = await create_run(req.topic, req.rounds, _redacted_params(req))
+    rounds = min(req.rounds, 2) if req.student else req.rounds
+    run_id = await create_run(req.topic, rounds, _redacted_params(req))
     providers = build_providers(req.search)
     from .. import runner
-    task = asyncio.create_task(run_research(run_id, req.topic, req.rounds,
+    task = asyncio.create_task(run_research(run_id, req.topic, rounds,
         req.llm.model_dump(), providers, req.search.mode, req.deep,
         req.llm_fast.model_dump() if req.llm_fast else None, req.report_type,
-        req.verifier.model_dump() if req.verifier else None, req.patient, req.plan))
+        req.verifier.model_dump() if req.verifier else None, req.patient, req.plan,
+        req.student))
     runner.register(run_id, task)   # strong ref (no GC) + cancellable
     return {"run_id": run_id}
 

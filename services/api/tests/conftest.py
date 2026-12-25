@@ -63,6 +63,10 @@ def _stub_trust_network(request):
         patches.append(patch("athena.agents.graph.entail_report", new=AsyncMock(return_value=_benign_entail)))
     if "test_hop" not in path:
         patches.append(patch("athena.agents.hop.chase", new=AsyncMock(return_value=0)))
+    if "test_specialist" not in path:
+        # Keep full-pipeline tests offline: Wikipedia + OpenAlex are live HTTP finders.
+        patches.append(patch("athena.agents.graph.wikipedia_search", new=AsyncMock(return_value=[])))
+        patches.append(patch("athena.agents.graph.openalex_search", new=AsyncMock(return_value=[])))
     try:
         with ExitStack() as stack:
             for p in patches:
