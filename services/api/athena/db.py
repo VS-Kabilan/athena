@@ -1,4 +1,5 @@
 import asyncio
+import time
 
 import asyncpg
 
@@ -8,6 +9,8 @@ from .log import get_logger
 log = get_logger(__name__)
 _pool: asyncpg.Pool | None = None
 _pool_lock: asyncio.Lock | None = None
+_down_until = 0.0
+_DOWN_TTL = 5.0
 
 
 def _lock() -> asyncio.Lock:
@@ -18,12 +21,20 @@ def _lock() -> asyncio.Lock:
 
 
 async def get_pool() -> asyncpg.Pool:
-    global _pool
+    global _pool, _down_until
+    if time.monotonic() < _down_until:
+        raise ConnectionError("database unavailable")
     if _pool is None:
         async with _lock():          # serialize creation so concurrent callers can't leak a 2nd pool
+            if time.monotonic() < _down_until:
+                raise ConnectionError("database unavailable")
             if _pool is None:
-                _pool = await asyncpg.create_pool(settings.database_url, min_size=1, max_size=10,
-                                                  command_timeout=30, timeout=10)
+                try:
+                    _pool = await asyncpg.create_pool(settings.database_url, min_size=1, max_size=10,
+                                                      command_timeout=30, timeout=3)
+                except Exception:
+                    _down_until = time.monotonic() + _DOWN_TTL
+                    raise
     return _pool
 
 
@@ -56,6 +67,7 @@ async def _run(method: str, q: str, *args):
                         pass
                     _pool = None
             if attempt == 1:
+                _down_until = time.monotonic() + _DOWN_TTL
                 raise
 
 

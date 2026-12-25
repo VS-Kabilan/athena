@@ -11,6 +11,7 @@ from ..db import execute, fetch
 from ..agents.graph import run_research
 from ..report.export import to_markdown_bytes, to_pdf_bytes
 from ..search.providers import DuckDuckGoProvider, SearxngProvider, TavilyProvider, SerperProvider
+from ..gateway.registry import PROVIDERS
 
 # sensitive routes require the bearer token (when ATHENA_API_TOKEN is set)
 router = APIRouter(prefix="/api", dependencies=[Depends(require_auth)])
@@ -34,12 +35,27 @@ class ResearchReq(BaseModel):
 class PlanReq(BaseModel):
     topic: str; llm: LLMSpec; llm_fast: LLMSpec | None = None
 
+async def _hydrate_llm(spec: LLMSpec, *, required: bool) -> None:
+    """Fill a missing api_key from the encrypted vault and reject unknown / unkeyed providers."""
+    if spec.provider not in PROVIDERS:
+        raise HTTPException(status_code=400, detail=f"Unknown provider '{spec.provider}'.")
+    if not spec.api_key:
+        try:
+            spec.api_key = await get_key(spec.provider)
+        except Exception:
+            raise HTTPException(status_code=503,
+                                detail="API key vault is unavailable — is the database running?")
+    if required and PROVIDERS[spec.provider]["needs_key"] and not spec.api_key:
+        raise HTTPException(
+            status_code=400,
+            detail=f"No API key saved for {PROVIDERS[spec.provider]['label']}. Add it on the API Keys page.")
+
+
 @router.post("/plan")
 async def make_plan(req: PlanReq):
     from ..agents.planner import decompose, extract_entities
     spec = req.llm_fast or req.llm
-    if not spec.api_key:
-        spec.api_key = await get_key(spec.provider)
+    await _hydrate_llm(spec, required=True)
     llm = spec.model_dump()
     return {"sub_questions": await decompose(req.topic, n=4, llm=llm),
             "entities": await extract_entities(req.topic, llm)}
@@ -75,15 +91,17 @@ def build_providers(spec: SearchSpec) -> list:
 
 @router.post("/research")
 async def start_research(req: ResearchReq):
-    if not req.llm.api_key:
-        req.llm.api_key = await get_key(req.llm.provider)
-    if req.llm_fast and not req.llm_fast.api_key:
-        req.llm_fast.api_key = await get_key(req.llm_fast.provider)
-    if req.verifier and not req.verifier.api_key:
-        req.verifier.api_key = await get_key(req.verifier.provider)
+    await _hydrate_llm(req.llm, required=True)
+    if req.llm_fast:
+        await _hydrate_llm(req.llm_fast, required=True)
+    if req.verifier:
+        await _hydrate_llm(req.verifier, required=True)
     for name in req.search.providers:
         if name in ("tavily", "serper") and name not in req.search.keys:
-            k = await get_key(name)
+            try:
+                k = await get_key(name)
+            except Exception:
+                k = None
             if k:
                 req.search.keys[name] = k
     run_id = await create_run(req.topic, req.rounds, _redacted_params(req))

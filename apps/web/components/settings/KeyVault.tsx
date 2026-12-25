@@ -5,6 +5,7 @@ import { getKeys, putKey, deleteKey, testKey, type SavedKey } from "@/lib/api";
 const PROVIDERS = [
   { id: "groq", label: "Groq", hint: "console.groq.com/keys" },
   { id: "gemini", label: "Google Gemini", hint: "aistudio.google.com/apikey" },
+  { id: "openrouter", label: "OpenRouter", hint: "openrouter.ai/keys" },
   { id: "deepseek", label: "DeepSeek", hint: "platform.deepseek.com" },
   { id: "tavily", label: "Tavily (search)", hint: "app.tavily.com" },
   { id: "serper", label: "Serper (search)", hint: "serper.dev" },
@@ -38,7 +39,9 @@ export function KeyVault() {
     try {
       const res = await putKey(p, draft[p]);
       if (!res.ok) {
-        setMsg((m) => ({ ...m, [p]: { kind: "err", text: `Couldn't save (HTTP ${res.status}). Restart the API server so it serves /api/keys.` } }));
+        let detail = "";
+        try { detail = (await res.json())?.detail ?? ""; } catch {}
+        setMsg((m) => ({ ...m, [p]: { kind: "err", text: detail || `Couldn't save (HTTP ${res.status}). Restart the API server so it serves /api/keys.` } }));
       } else {
         setDraft((d) => ({ ...d, [p]: "" }));
         await refresh();
@@ -85,7 +88,7 @@ export function KeyVault() {
     <div className="flex flex-col gap-3" style={{ maxWidth: 720 }}>
       {apiError && (
         <div className="card" role="alert" style={{ borderColor: "var(--bad)", color: "var(--bad)" }}>
-          ⚠ Can't reach the API key store. Start or restart the backend so it serves <code>/api/keys</code>:
+          ⚠ The API key store is unavailable. Postgres may be offline, or <code>/api/keys</code> is not responding. Start the database and API:
           <code style={{ display: "block", marginTop: 8, color: "var(--muted)" }}>
             cd services/api &amp;&amp; .venv/Scripts/python -m uvicorn athena.api.app:app --port 7000
           </code>

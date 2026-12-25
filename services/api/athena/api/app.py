@@ -1,13 +1,14 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, Header, Depends
+from fastapi import FastAPI, HTTPException, Header, Depends, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from .runs import router, public_router
 from .skills import router as skills_router
 from .keys import set_key, get_key, list_keys, delete_key
 from .auth import require_auth
-from ..gateway.registry import list_providers, list_models, PROVIDERS
+from ..gateway.registry import list_providers, list_models, pick_chat_model, PROVIDERS
 from ..db import execute
 from ..config import settings
 from ..log import get_logger
@@ -62,6 +63,18 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="ATHENA API", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins_list,
                    allow_methods=["*"], allow_headers=["*"])
+
+
+@app.exception_handler(Exception)
+async def unhandled_error(request: Request, exc: Exception):
+    # Return JSON (with CORS headers from the middleware) so the UI can tell "database down"
+    # apart from "backend process is not running".
+    log.exception("unhandled error on %s", request.url.path)
+    msg = str(exc).lower()
+    if any(s in msg for s in ("connect", "database", "refused", "unavailable")):
+        return JSONResponse(status_code=503, content={
+            "detail": "Database unavailable — start Postgres so API keys and research runs can be saved."})
+    return JSONResponse(status_code=500, content={"detail": "Internal server error."})
 app.include_router(router)
 app.include_router(public_router)
 app.include_router(skills_router)   # /api/rerank + /api/verify — engine skills for the ADK agent
@@ -73,7 +86,15 @@ def providers(): return {"providers": list_providers()}
 async def models(provider: str, x_provider_key: str | None = Header(None, alias="X-Provider-Key")):
     if provider not in PROVIDERS:
         raise HTTPException(status_code=404, detail=f"Unknown provider '{provider}'")
-    key = x_provider_key or await get_key(provider)   # key via header, never the URL query string
+    key = x_provider_key
+    if not key:
+        # Vault/DB outages must not 500 model listing — the UI still needs static defaults so the
+        # user can pick Groq/Gemini/OpenRouter. Research start will surface a missing-key error.
+        try:
+            key = await get_key(provider)   # key via header, never the URL query string
+        except Exception:
+            log.warning("key vault unavailable while listing models for '%s'", provider)
+            key = None
     return {"models": await list_models(provider, key)}
 
 @app.get("/api/health")
@@ -89,18 +110,39 @@ async def health():
 class KeyBody(BaseModel):
     api_key: str
 
+def _vault_unavailable() -> HTTPException:
+    return HTTPException(status_code=503,
+                         detail="API key vault is unavailable — is the database running?")
+
 @app.get("/api/keys", dependencies=[Depends(require_auth)])
 async def get_keys():
-    return {"keys": await list_keys()}
+    try:
+        return {"keys": await list_keys()}
+    except HTTPException:
+        raise
+    except Exception:
+        raise _vault_unavailable()
 
 @app.put("/api/keys/{provider}", dependencies=[Depends(require_auth)])
 async def put_key(provider: str, body: KeyBody):
-    await set_key(provider, body.api_key)
+    if not (body.api_key or "").strip():
+        raise HTTPException(status_code=400, detail="API key cannot be empty.")
+    try:
+        await set_key(provider, body.api_key)
+    except HTTPException:
+        raise
+    except Exception:
+        raise _vault_unavailable()
     return {"ok": True, "provider": provider}
 
 @app.delete("/api/keys/{provider}", dependencies=[Depends(require_auth)])
 async def remove_key(provider: str):
-    await delete_key(provider)
+    try:
+        await delete_key(provider)
+    except HTTPException:
+        raise
+    except Exception:
+        raise _vault_unavailable()
     return {"ok": True}
 
 @app.post("/api/keys/{provider}/test", dependencies=[Depends(require_auth)])
@@ -108,14 +150,19 @@ async def test_key(provider: str):
     from .keys import get_key
     from ..gateway.registry import list_models
     from ..gateway.llm import complete
-    key = await get_key(provider)
+    if provider not in PROVIDERS and provider not in ("tavily", "serper"):
+        return {"ok": False, "message": f"Unknown provider '{provider}'."}
+    try:
+        key = await get_key(provider)
+    except Exception:
+        return {"ok": False, "message": "API key vault is unavailable — is the database running?"}
     if provider in ("tavily", "serper"):
         return {"ok": bool(key), "message": "Key saved." if key else "No key saved."}
     if not key and provider != "ollama":
         return {"ok": False, "message": "No key saved for this provider."}
     try:
         models = await list_models(provider, key)
-        model = models[0] if models else None
+        model = pick_chat_model(provider, models)
         if not model:
             return {"ok": False, "message": "No models available for this provider."}
         await complete(provider, model, [{"role": "user", "content": "hi"}], key, max_tokens=1, timeout=20)

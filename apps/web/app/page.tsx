@@ -14,7 +14,7 @@ import { ClaimsTable } from "@/components/report/ClaimsTable";
 import { DownloadBar } from "@/components/report/DownloadBar";
 import { CoveragePanel } from "@/components/research/CoveragePanel";
 import { useResearchStream } from "@/lib/sse";
-import { startResearch, cancelResearch, getRun, getPlan, getClaims } from "@/lib/api";
+import { startResearch, cancelResearch, getRun, getPlan, getClaims, getKeys, getProviders } from "@/lib/api";
 import type { LLMSpec, SearchSpec, Citation, QualityBreakdown as QB, Trust, Claim } from "@/lib/types";
 
 export default function Home() {
@@ -42,6 +42,21 @@ export default function Home() {
   const [startError, setStartError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [reportUnavailable, setReportUnavailable] = useState(false);
+  const [savedKeys, setSavedKeys] = useState<Set<string>>(new Set());
+  const [needsKey, setNeedsKey] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    const refresh = () => {
+      getKeys().then((ks) => setSavedKeys(new Set(ks.filter((k) => k.set).map((k) => k.provider)))).catch(() => {});
+      getProviders().then((ps) => setNeedsKey(Object.fromEntries(ps.map((p) => [p.id, p.needs_key])))).catch(() => {});
+    };
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [llm?.provider]);
+
+  const providerNeedsKey = llm ? (needsKey[llm.provider] ?? llm.provider !== "ollama") : false;
+  const llmReady = !!llm && (!providerNeedsKey || savedKeys.has(llm.provider));
 
   useEffect(() => {
     // Pull the report on success (or cancel — partial); never on a failed run. Retry with backoff so a
@@ -87,6 +102,10 @@ export default function Home() {
 
   async function onStart() {
     if (!llm || !topic || submitting) return;   // guard against rapid double-submit (two server runs)
+    if (!llmReady) {
+      setStartError(`No API key saved for ${llm.provider}. Add it on the API Keys page.`);
+      return;
+    }
     setStartError(null); setSubmitting(true);
     // clear the previous run's report up front, so a FAILED start can't leave a stale report on screen
     setReport(null); setReportSources([]); setCitations([]); setBreakdown(null); setFlagged([]); setTrust(null);
@@ -199,11 +218,17 @@ export default function Home() {
       )}
 
       <div className="flex gap-3 items-center flex-wrap">
-        <button className="btn-ghost" disabled={!llm || !topic || planning || running} onClick={onPreviewPlan}>
+        <button className="btn-ghost" disabled={!llmReady || !topic || planning || running} onClick={onPreviewPlan}>
           {planning ? "Planning…" : plan !== null ? "Re-plan" : "Preview plan"}
         </button>
-        <StartCancel canStart={!!llm && !!topic && !submitting} running={running} onStart={onStart} onCancel={onCancel} />
+        <StartCancel canStart={llmReady && !!topic && !submitting} running={running} onStart={onStart} onCancel={onCancel} />
       </div>
+
+      {llm && !llmReady && (
+        <div className="card" role="alert" style={{ borderColor: "var(--bad)", color: "var(--bad)" }}>
+          ⚠ No API key saved for this provider. Add a Groq, Gemini, OpenRouter, or DeepSeek key on the API Keys page, then return here.
+        </div>
+      )}
 
       {startError && (
         <div className="card" role="alert" style={{ borderColor: "var(--bad)", color: "var(--bad)" }}>

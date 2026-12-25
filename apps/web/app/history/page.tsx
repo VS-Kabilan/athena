@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import Link from "next/link";
 
 type Item = { id: string; topic: string; ts: number };
 
@@ -18,10 +19,11 @@ export default function HistoryPage() {
         ? <div className="card" style={{ color: "var(--muted)" }}>No runs yet. Start one from New Research.</div>
         : <div className="flex flex-col gap-2" style={{ maxWidth: 720 }}>
             {items.map((it) => (
-              <div key={it.id} className="card flex items-center justify-between">
+              <Link key={it.id} href={`/runs/${it.id}`} className="card flex items-center justify-between"
+                    style={{ textDecoration: "none", color: "inherit" }}>
                 <span style={{ fontWeight: 600 }}>{it.topic || "Untitled"}</span>
                 <span className="tag">{new Date(it.ts).toLocaleString()}</span>
-              </div>
+              </Link>
             ))}
           </div>}
     </div>

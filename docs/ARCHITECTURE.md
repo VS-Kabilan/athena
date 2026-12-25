@@ -74,7 +74,7 @@ This is the core. It runs a **round loop** (≤ 5 rounds in deep mode), then syn
 
 **Cross-cutting — the Model Ladder.** `gateway/ladder.py:for_role` routes each call to the right tier: the
 cheap/fast model for plan, triage, link-ranking, outline, and entailment; the frontier model for synthesis.
-BYO key (Groq / Gemini / DeepSeek / Ollama) via LiteLLM (`gateway/llm.py`).
+BYO key (Groq / Gemini / OpenRouter / DeepSeek / Ollama) via LiteLLM (`gateway/llm.py`).
 
 ### ⑤ Data & memory
 **Feature:** Postgres + pgvector stores `sources`, `reports`, the **`claims` audit trail**, `research_memory`

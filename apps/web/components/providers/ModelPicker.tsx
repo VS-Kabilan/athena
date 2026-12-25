@@ -25,8 +25,14 @@ export function ModelPicker({ onChange, disabled }: { onChange: (v: LLMSpec | nu
     getModels(provider)
       .then((m) => { if (stale) return; setModels(m); setModel(m[0] ?? ""); })
       .catch(() => { if (stale) return; setModels([]); setModel(""); setError("Couldn't load models for this provider."); });
-    getKeys().then((ks) => { if (stale) return; setHasKey(ks.some((k) => k.provider === provider && k.set)); }).catch(() => { if (!stale) setHasKey(false); });
-    return () => { stale = true; };
+    const refreshKey = () => {
+      getKeys().then((ks) => { if (stale) return; setHasKey(ks.some((k) => k.provider === provider && k.set)); }).catch(() => { if (!stale) setHasKey(false); });
+    };
+    refreshKey();
+    // Re-check after the user saves a key on /settings and comes back — otherwise the picker
+    // still shows "No key" and Start stays blocked even though the vault now has one.
+    window.addEventListener("focus", refreshKey);
+    return () => { stale = true; window.removeEventListener("focus", refreshKey); };
   }, [provider]);
   // clear the parent's selection when there's no valid (provider, model) so a stale model from a
   // previously-chosen provider can't be submitted after switching to one whose models failed to load

@@ -59,6 +59,45 @@ async def test_report_export_404_when_no_report():
     assert md.status_code == 404 and pdf.status_code == 404
 
 @pytest.mark.asyncio
+async def test_start_research_requires_saved_key():
+    with patch("athena.api.runs.get_key", AsyncMock(return_value=None)):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as c:
+            r = await c.post("/api/research", json={
+                "topic": "x", "rounds": 1, "llm": {"provider": "groq", "model": "llama-3.3-70b-versatile"},
+                "search": {"providers": ["ddg"], "mode": "broadcast"}})
+    assert r.status_code == 400
+    assert "API key" in r.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_start_research_rejects_unknown_provider():
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as c:
+        r = await c.post("/api/research", json={
+            "topic": "x", "rounds": 1, "llm": {"provider": "not-a-provider", "model": "m", "api_key": "k"},
+            "search": {"providers": ["ddg"], "mode": "broadcast"}})
+    assert r.status_code == 400
+    assert "Unknown provider" in r.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_keys_list_returns_503_when_vault_is_down():
+    with patch("athena.api.app.list_keys", AsyncMock(side_effect=ConnectionError("db down"))):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as c:
+            r = await c.get("/api/keys")
+    assert r.status_code == 503
+    assert "database" in r.json()["detail"].lower()
+
+
+@pytest.mark.asyncio
+async def test_models_listing_survives_vault_outage():
+    with patch("athena.api.app.get_key", AsyncMock(side_effect=ConnectionError("db down"))):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as c:
+            r = await c.get("/api/providers/groq/models")
+    assert r.status_code == 200
+    assert "llama-3.3-70b-versatile" in r.json()["models"]
+
+
+@pytest.mark.asyncio
 async def test_unknown_provider_models_returns_404():
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as c:
         r = await c.get("/api/providers/notaprovider/models")
@@ -113,6 +152,6 @@ async def test_plan_endpoint_returns_subquestions():
          patch("athena.agents.planner.extract_entities", AsyncMock(return_value=["LangChain"])), \
          patch("athena.api.runs.get_key", AsyncMock(return_value="k")):
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as c:
-            r = await c.post("/api/plan", json={"topic": "t", "llm": {"provider": "g", "model": "m", "api_key": "k"}})
+            r = await c.post("/api/plan", json={"topic": "t", "llm": {"provider": "groq", "model": "m", "api_key": "k"}})
     assert r.status_code == 200
     assert r.json()["sub_questions"] == ["q1", "q2"] and r.json()["entities"] == ["LangChain"]
