@@ -37,6 +37,9 @@ vi.mock("@/lib/api", () => ({
   cancelResearch: () => Promise.resolve(),
   getRun: () => Promise.resolve({}),
   getPlan: () => Promise.resolve({ sub_questions: [] }),
+  getClaims: () => Promise.resolve({ claims: [] }),
+  getKeys: () => Promise.resolve([{ provider: "deepseek", set: true, masked: "sk-••••1234" }]),
+  getProviders: () => Promise.resolve([{ id: "deepseek", label: "DeepSeek", needs_key: true }]),
 }));
 
 import Home from "@/app/page";
@@ -58,6 +61,7 @@ test("usage line renders for a 0-token run", async () => {
   // give the page a run id + topic + model, then start so runId is set
   fireEvent.change(screen.getByLabelText(/topic/i), { target: { value: "MCP" } });
   fireEvent.click(screen.getAllByLabelText("model-picker")[0]);
+  await waitFor(() => expect(screen.getByLabelText("start")).not.toBeDisabled());
   fireEvent.click(screen.getByLabelText("start"));
   await waitFor(() => expect(screen.getByText(/tokens/)).toBeInTheDocument());
   expect(screen.getByText(/^0 tokens/)).toBeInTheDocument();
@@ -69,6 +73,7 @@ test("form inputs are disabled while running", async () => {
   render(<Home />);
   fireEvent.change(screen.getByLabelText(/topic/i), { target: { value: "MCP" } });
   fireEvent.click(screen.getAllByLabelText("model-picker")[0]);
+  await waitFor(() => expect(screen.getByLabelText("start")).not.toBeDisabled());
   fireEvent.click(screen.getByLabelText("start"));
   await waitFor(() => expect(screen.getByLabelText("cancel")).toBeInTheDocument()); // running
   expect((screen.getByLabelText(/topic/i) as HTMLTextAreaElement).disabled).toBe(true);
@@ -86,6 +91,7 @@ test("failed run shows a Start again button", async () => {
   render(<Home />);
   fireEvent.change(screen.getByLabelText(/topic/i), { target: { value: "MCP" } });
   fireEvent.click(screen.getAllByLabelText("model-picker")[0]);
+  await waitFor(() => expect(screen.getByLabelText("start")).not.toBeDisabled());
   fireEvent.click(screen.getByLabelText("start"));
   await waitFor(() => expect(screen.getByText("Start again")).toBeInTheDocument());
   expect(screen.queryByText(/^Retry$/)).not.toBeInTheDocument();

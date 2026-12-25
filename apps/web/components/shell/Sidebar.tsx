@@ -32,11 +32,17 @@ function Icon({ name }: { name: string }) {
 export function Sidebar() {
   const path = usePathname();
   const [online, setOnline] = useState<boolean | null>(null);
+  const [dbOk, setDbOk] = useState<boolean | null>(null);
   useEffect(() => {
     let alive = true;
     const ping = () => fetch(`${BASE}/api/health`)
-      .then((r) => { if (alive) setOnline(r.ok); })
-      .catch(() => { if (alive) setOnline(false); });
+      .then(async (r) => {
+        if (!alive) return;
+        if (!r.ok) { setOnline(false); setDbOk(false); return; }
+        setOnline(true);
+        try { const d = await r.json(); setDbOk(d.db !== false); } catch { setDbOk(null); }
+      })
+      .catch(() => { if (alive) { setOnline(false); setDbOk(false); } });
     ping();
     const id = setInterval(ping, 15000);   // keep the status dot fresh, not a one-shot at load
     return () => { alive = false; clearInterval(id); };
@@ -54,8 +60,8 @@ export function Sidebar() {
       <div className="sidebar-foot">
         <ThemeToggle />
         <div className="api-status">
-          <span className={`dot ${online ? "ok" : online === false ? "bad" : ""}`} />
-          {online == null ? "checking…" : online ? "api online" : "api offline"}
+          <span className={`dot ${online && dbOk !== false ? "ok" : online === false || dbOk === false ? "bad" : ""}`} />
+          {online == null ? "checking…" : !online ? "api offline" : dbOk === false ? "api online · db offline" : "api online"}
         </div>
       </div>
     </aside>

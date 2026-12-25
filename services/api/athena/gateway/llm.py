@@ -1,8 +1,18 @@
 import asyncio
+import os
 import re
 
 from litellm import acompletion
 from .registry import litellm_model
+
+
+def _provider_kwargs(provider: str, kw: dict) -> dict:
+    """LiteLLM's Ollama adapter talks to localhost unless api_base is set — required in Docker."""
+    if provider == "ollama" and "api_base" not in kw:
+        base = (os.environ.get("OLLAMA_HOST") or os.environ.get("OLLAMA_URL")
+                or os.environ.get("OLLAMA_API_BASE") or "http://localhost:11434")
+        kw = {**kw, "api_base": base.rstrip("/")}
+    return kw
 
 
 def redact_keys(text: str) -> str:
@@ -41,7 +51,7 @@ async def complete(provider: str, model: str, messages: list[dict], api_key: str
                 messages=messages,
                 api_key=api_key,
                 timeout=timeout,
-                **kw,
+                **_provider_kwargs(provider, kw),
             )
             choices = getattr(resp, "choices", None) or []
             if not choices:
@@ -64,7 +74,8 @@ async def stream_complete(provider: str, model: str, messages: list[dict], api_k
     full, usage, finish_reason = [], {}, None
     lm = litellm_model(provider, model)
     resp = await acompletion(model=lm, messages=messages, api_key=api_key, timeout=timeout,
-                             stream=True, stream_options={"include_usage": True}, **kw)
+                             stream=True, stream_options={"include_usage": True},
+                             **_provider_kwargs(provider, kw))
     async for chunk in resp:
         try:
             choices = getattr(chunk, "choices", None)

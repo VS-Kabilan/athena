@@ -86,7 +86,7 @@ Three layers — **Google ADK agent → MCP → research engine** — plus a liv
 - **Section-by-section synthesis.** An outline drives per-section targeted retrieval and a grounded write
   per section, with globally-consistent `[n]` citations.
 - **The model ladder.** Cheap/fast tier for planning, triage, link-ranking, outlining, and entailment;
-  the frontier model is reserved for synthesis. Bring-your-own-key (Groq / Gemini / DeepSeek / Ollama).
+  the frontier model is reserved for synthesis. Bring-your-own-key (Groq / Gemini / OpenRouter / DeepSeek / Ollama).
 
 ## How it maps to the Google course concepts (5 of 6; minimum required: 3)
 
@@ -111,7 +111,7 @@ cp .env.example .env                     # optionally set ATHENA_SECRET to persi
 docker compose up -d --build             # postgres, valkey, searxng, ollama, + API (:7000)
 cd apps/web && pnpm install && pnpm dev   # frontend (:3000)
 ```
-Open **http://localhost:3000**, add a model key (Groq / Gemini / DeepSeek) on the **API Keys** page, and
+Open **http://localhost:3000**, add a model key (Groq / Gemini / OpenRouter / DeepSeek) on the **API Keys** page, and
 ask ATHENA anything. To drive it from the **ADK agent**, see `research-concierge/README.md`.
 
 **Backend dev** (hot-reload + tests):

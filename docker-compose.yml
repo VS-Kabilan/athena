@@ -46,6 +46,7 @@ services:
       DATABASE_URL: postgresql://postgres:athena@postgres:5432/athena
       REDIS_URL: redis://valkey:6379/0
       SEARXNG_URL: http://searxng:8080
+      OLLAMA_HOST: http://ollama:11434
       ATHENA_ENV: ${ATHENA_ENV:-dev}
       # set these in a local .env to persist the key vault across restarts / require auth:
       ATHENA_SECRET: ${ATHENA_SECRET:-}

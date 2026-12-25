@@ -31,10 +31,16 @@ test("confirms saved on success", async () => {
   await waitFor(() => expect(screen.getByText(/saved ·/i)).toBeInTheDocument());
 });
 
+test("includes an OpenRouter key slot", async () => {
+  getKeys.mockResolvedValue([]);
+  render(<KeyVault />);
+  expect(await screen.findByLabelText("openrouter input")).toBeInTheDocument();
+});
+
 test("shows a connection banner when the key store is unreachable", async () => {
   getKeys.mockRejectedValue(new Error("offline"));
   render(<KeyVault />);
-  expect(await screen.findByText(/can't reach the api/i)).toBeInTheDocument();
+  expect(await screen.findByText(/api key store is unavailable/i)).toBeInTheDocument();
 });
 
 test("Test button shows validation result", async () => {
