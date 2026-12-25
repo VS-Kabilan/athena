@@ -134,6 +134,32 @@ async def test_start_research_does_not_persist_plaintext_keys():
 
 
 @pytest.mark.asyncio
+async def test_student_mode_caps_persisted_rounds():
+    captured = {}
+    async def cap_create(topic, rounds, params):
+        captured["rounds"] = rounds
+        captured["student"] = params.get("student")
+        return "rid"
+
+    class _DummyTask:
+        def add_done_callback(self, cb): pass
+        def done(self): return True
+    def cap_task(coro): coro.close(); return _DummyTask()
+
+    with patch("athena.api.runs.create_run", side_effect=cap_create), \
+         patch("athena.api.runs.run_research", AsyncMock(return_value="")), \
+         patch("athena.api.runs.asyncio.create_task", side_effect=cap_task):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as c:
+            r = await c.post("/api/research", json={
+                "topic": "x", "rounds": 5, "student": True,
+                "llm": {"provider": "groq", "model": "m", "api_key": "k"},
+                "search": {"providers": ["ddg"], "mode": "broadcast"}})
+    assert r.status_code == 200
+    assert captured["rounds"] == 2
+    assert captured["student"] is True
+
+
+@pytest.mark.asyncio
 async def test_create_run_is_idempotent_against_db_retry():
     import uuid
     from athena.api.runs import create_run

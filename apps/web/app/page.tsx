@@ -27,6 +27,7 @@ export default function Home() {
   const [reportType, setReportType] = useState("standard");
   const [verifier, setVerifier] = useState<LLMSpec | null>(null);
   const [patient, setPatient] = useState(false);
+  const [student, setStudent] = useState(true);
   const [plan, setPlan] = useState<string[] | null>(null);
   const [planning, setPlanning] = useState(false);
   const [runId, setRunId] = useState<string | null>(null);
@@ -112,9 +113,9 @@ export default function Home() {
     setClaims([]); setReportUnavailable(false);
     try {
       const editedPlan = plan ? plan.map((q) => q.trim()).filter(Boolean) : undefined;
-      const { run_id } = await startResearch({ topic, rounds, llm, search, deep,
-        llm_fast: llmFast, report_type: reportType, verifier, patient,
-        plan: editedPlan && editedPlan.length ? editedPlan : undefined });
+      const { run_id } = await startResearch({ topic, rounds: student ? Math.min(rounds, 2) : rounds, llm, search, deep,
+        llm_fast: llmFast, report_type: reportType, verifier: student ? null : verifier, patient,
+        student, plan: editedPlan && editedPlan.length ? editedPlan : undefined });
       if (!run_id) throw new Error("The server didn't return a run id.");
       setRunId(run_id);
       try {
@@ -148,6 +149,27 @@ export default function Home() {
         <p className="page-sub">Autonomous multi-round deep research across the open web.</p>
       </header>
 
+      {savedKeys.size === 0 && (
+        <div className="card" aria-label="student setup">
+          <div className="card-label">Run this on your computer</div>
+          <p style={{ fontSize: 13.5, color: "var(--muted)", marginTop: 8 }}>
+            Add a free Gemini, Groq, or OpenRouter key on the <a href="/settings">API Keys</a> page.
+            Search can stay on DuckDuckGo. ATHENA also pulls Wikipedia and OpenAlex papers with no extra key.
+          </p>
+        </div>
+      )}
+
+      <div className="flex flex-wrap gap-2" aria-label="sample subjects">
+        {[
+          "What is retrieval-augmented generation (RAG)?",
+          "How do mRNA vaccines work?",
+          "What caused the Industrial Revolution?",
+        ].map((q) => (
+          <button key={q} type="button" className="btn-ghost btn-sm" disabled={running}
+            onClick={() => setTopic(q)}>{q}</button>
+        ))}
+      </div>
+
       <div className="card composer-card" style={{ padding: 0, overflow: "hidden" }}>
         <textarea className="composer" aria-label="topic" rows={3} disabled={running}
           placeholder="Research anything…  e.g.  What is the Model Context Protocol (MCP)?"
@@ -157,7 +179,7 @@ export default function Home() {
       <div className="settings-grid">
         <div className="card setting"><div className="card-label">Model</div><ModelPicker onChange={setLlm} disabled={running} /></div>
         <div className="card setting"><div className="card-label">Search providers</div><SearchPicker onChange={setSearch} disabled={running} /></div>
-        <div className="card setting"><div className="card-label">Depth</div><RoundsSlider onChange={setRounds} disabled={running} /></div>
+        <div className="card setting"><div className="card-label">Depth</div><RoundsSlider value={rounds} max={student ? 2 : 5} onChange={setRounds} disabled={running} /></div>
         <div className="card setting">
           <div className="card-label">Report type</div>
           <select className="field" aria-label="report type" value={reportType} disabled={running}
@@ -184,6 +206,17 @@ export default function Home() {
           </span>
         </div>
       </div>
+
+      <label className="flex items-center gap-2"
+        style={{ fontSize: 13.5, color: "var(--muted)", cursor: "pointer", userSelect: "none" }}>
+        <input type="checkbox" aria-label="student mode" checked={student} disabled={running}
+          onChange={(e) => {
+            const on = e.target.checked;
+            setStudent(on);
+            if (on) { setRounds(2); setDeep(false); setPatient(false); }
+          }} />
+        <span><strong style={{ color: "var(--text)" }}>Student mode</strong> — low-cost: at most 2 rounds, skip the second-model verifier, stay inside free-tier keys</span>
+      </label>
 
       <label className="flex items-center gap-2" aria-label="deep mode"
         style={{ fontSize: 13.5, color: "var(--muted)", cursor: "pointer", userSelect: "none" }}>

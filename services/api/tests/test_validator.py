@@ -34,6 +34,7 @@ def test_registered_domain_matching_blocks_spoofing():
 
 
 def test_tiered_authority_ordering():
+    assert is_validated("https://openalex.org/W123", "paper")
     a = score_source("https://arxiv.org/abs/1", "paper")        # tier A
     b = score_source("https://github.com/x", "repo")            # tier B
     c = score_source("https://reuters.com/article", "news")     # tier C
